@@ -2,8 +2,6 @@
 
 pragma solidity ^0.8.20;
 
-
-
 import "../lib/openzeppelin-contracts/contracts/access/Ownable.sol";
 import "../lib/forge-std/src/Test.sol";
 import "../src/StakingApp.sol";
@@ -13,6 +11,6 @@ contract StakingAppTest is Test {
     address public addressToken = makeAddr("token"); // dirección de prueba para el token
 
     function setUp() public {
-      //  stakingapp = new StakingApp(addressToken);
+        //  stakingapp = new StakingApp(addressToken);
     }
 }
