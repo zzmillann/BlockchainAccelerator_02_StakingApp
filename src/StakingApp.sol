@@ -14,16 +14,20 @@ import "../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 contract StakingApp is Ownable  {
 
     //Variables
-     
-    address public addressToken;
+    uint256 public constant REWARD_PER_TOKEN = 0.00001 ether ;
+   
+    IERC20 public addressToken;
     uint256 public stakingPeriod;
-    uint256 public fixedStakingAmount;
     uint256 public enableTime;
-    uint256 public rewardAmount ;
-    mapping (address => uint256 ) public balances  ;
-    mapping (address => uint256 ) public lastDepositTime  ;
+    mapping (address => Staker ) public stakers;
 
+    //Structs 
+    struct Staker {
 
+        uint256 balance;
+        uint256 lastDepositTime;
+        uint256 rewards;
+    }
 
     //Eventos
     event ChangeStakingPeriod ( uint256 NewStakingPeriodAfter);
@@ -32,13 +36,11 @@ contract StakingApp is Ownable  {
     event  ClaimReward(address from , uint256 amount);
     
     //Constructor
-    constructor(address _addressToken, address _owner , uint256 _stakingPeriod, uint256 _fixedStakingAmount, uint256 _enableTime, uint256 _rewardAmount ) Ownable(_owner) {
+    constructor(address _addressToken, address _owner , uint256 _stakingPeriod,  uint256 _enableTime ) Ownable(_owner) {
         
-        addressToken = _addressToken;
+        addressToken = IERC20(_addressToken);
         stakingPeriod = _stakingPeriod;
-        fixedStakingAmount = _fixedStakingAmount;
         enableTime = _enableTime;
-        rewardAmount = _rewardAmount;
     }
 
 
@@ -48,13 +50,20 @@ contract StakingApp is Ownable  {
     //1. Deposit 
 
     function depositToken (uint256 _amount) external  {
-        require(_amount == fixedStakingAmount , "Cantidad insuficiente o incorrecta");
-        require(balances[msg.sender] == 0);
 
-       IERC20(addressToken).transferFrom(msg.sender , address(this) , _amount);
+        Staker storage s = stakers[msg.sender];
 
-       balances[msg.sender] += _amount;
-       lastDepositTime[msg.sender] = block.timestamp;
+        require(s.balance > 0);
+
+
+         _updateReward();
+
+       s.balance += _amount;
+       s.lastDepositTime = block.timestamp;
+
+       addressToken.transferFrom(msg.sender , address(this) , _amount);
+
+
 
        emit DepositTokens(msg.sender , _amount);
 
@@ -65,29 +74,38 @@ contract StakingApp is Ownable  {
     function withdrawToken () external  {
 
 
+        Staker storage s = stakers[msg.sender];
 
-        require(balances[msg.sender] > 0 , "No tienes tokens depositados");
+        require(s.balance > 0 , "No tienes tokens depositados");
         
-        uint256 balance = balances[msg.sender];
+        uint256 balance = s.balance;
 
-        balances[msg.sender] = 0;
-        lastDepositTime[msg.sender] = 0;
+        _updateReward();
 
-        IERC20(addressToken).transfer(msg.sender , balance);
+        uint256 balancewithdraw = s.balance;
+        s.balance = 0;
+
+        addressToken.transfer(msg.sender , balance);
 
 
-        emit WithdrawTokens(msg.sender , balance );
+        emit WithdrawTokens(msg.sender , balancewithdraw );
 
     }
 
-    function claimReward () external {
+    function claimReward () external  {
 
-        uint256 tiempoTranscurrido = block.timestamp - lastDepositTime[msg.sender];
+        Staker storage s = stakers[msg.sender];
+        
 
-        require (balances[msg.sender] > 0 , "No tienes tokens depositados");
-        require (tiempoTranscurrido >= stakingPeriod , "Aun no ha pasado el tiempo de staking");
+        _updateReward();
 
-        lastDepositTime[msg.sender] = block.timestamp;
+        require (s.rewards > 0 , "No tienes rewards disponibles " );
+
+
+
+        uint256 rewardAmount = s.rewards;    
+
+        s.rewards = 0;
 
         (bool success, ) = msg.sender.call{value: rewardAmount}("");
         require(success, "Transfer failed.");
@@ -109,10 +127,35 @@ contract StakingApp is Ownable  {
 
 
 
+    receive() external payable onlyOwner() {}
 
+        function withdrawBalance(uint256 _amount) external onlyOwner {
+            require(_amount > 0, "No puedes retirar cantidades nulas");
+            require(_amount <= address(this).balance, "No hay tanto ETH en el contrato");
 
+            (bool success, ) = msg.sender.call{value: _amount}("");
+            require(success, "Transfer failed.");
+        }
 
+        
     //Internal Functions
+
+    function _updateReward () internal {
+
+        Staker storage s = stakers[msg.sender];
+
+        uint256 tiempoTranscurrido = block.timestamp - s.lastDepositTime;
+
+       
+
+
+        s.rewards += s.balance * REWARD_PER_TOKEN * tiempoTranscurrido / (1e18 * 1 days);
+
+
+        s.lastDepositTime = block.timestamp;
+
+
+    }
 
 
 
