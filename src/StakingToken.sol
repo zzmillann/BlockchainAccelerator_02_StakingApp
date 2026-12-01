@@ -12,3 +12,14 @@ contract StakingToken is ERC20 {
         _mint(msg.sender, cantidad_);
     }
 }
+
+
+
+
+
+
+
+
+
+
+
