@@ -174,7 +174,6 @@ Constructor parameters for `StakingApp`:
 - **Lock-up reset:** every deposit or withdrawal resets the lock-up timer for the entire position. This is a deliberate design choice.
 - **Reward solvency:** rewards are paid from the contract's ETH balance, which must be funded by the owner. Claims revert if the balance is insufficient.
 
-
 ---
 
 ## License
