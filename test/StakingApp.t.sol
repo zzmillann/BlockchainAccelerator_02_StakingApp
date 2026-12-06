@@ -30,7 +30,7 @@ contract StakingAppTest is Test {
     }
 
 
-        function test_changeStakingPeriodAdmin () external  {
+    function test_changeStakingPeriodAdmin () external  {
 
         vm.startPrank(owner_);
 
@@ -43,4 +43,25 @@ contract StakingAppTest is Test {
         vm.stopPrank();
 
     }
+
+    function  test_insertBalanceInsideContract () external {
+
+        vm.startPrank(owner_);
+        uint256 balanceBefore = address(stakingapp).balance;
+        uint256 value_ = 1 ether;
+        vm.deal(owner_ , value_);
+        (bool success , ) = address(stakingapp).call{value : value_ } ("");
+        
+
+        require(success, "failed transaciton");
+
+        uint256 balanceAfter = address(stakingapp).balance;
+
+
+        assert(balanceAfter - value_ == balanceBefore);
+
+        vm.stopPrank();
+    }
 }
+
+
