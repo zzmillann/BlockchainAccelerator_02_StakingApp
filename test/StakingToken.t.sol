@@ -13,6 +13,7 @@ contract StakingTokenTest is Test {
     address randomAddress = makeAddr("Lucia");
 
     function setUp() public {
+        vm.prank(randomAddress);
         stakingtoken = new StakingToken("AldiaToken", "ATK");
     }
 
