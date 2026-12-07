@@ -62,6 +62,17 @@ contract StakingAppTest is Test {
 
         vm.stopPrank();
     }
+
+
+
+    function testDepositTokenLessZero () external {
+
+        uint256 amount = 0;
+
+        vm.expectRevert("La cantidad a depositar debe ser mayor que cero");
+        stakingapp.depositToken(amount);
+
+    } 
 }
 
 
