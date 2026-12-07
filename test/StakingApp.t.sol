@@ -73,6 +73,28 @@ contract StakingAppTest is Test {
         stakingapp.depositToken(amount);
 
     } 
+
+
+    function testDepositToken () external {
+
+        vm.startPrank(owner_);
+
+        uint256 _amountDeposited = 5;
+        deal(address(stakingtoken), owner_ , 200  );
+
+
+        (uint256 balanceBefore , ,) = stakingapp.stakers(owner_);
+
+        stakingtoken.approve(address(stakingapp), _amountDeposited);
+        stakingapp.depositToken(_amountDeposited);
+
+        (uint256 balanceAfter , ,) = stakingapp.stakers(owner_);
+
+        assert(balanceAfter - balanceBefore == _amountDeposited);
+
+
+        vm.stopPrank();
+    }
 }
 
 
