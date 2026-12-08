@@ -66,12 +66,12 @@ contract StakingAppTest is Test {
 
 
     function testDepositTokenLessZero () external {
-
+       vm.startPrank(owner_);
         uint256 amount = 0;
 
         vm.expectRevert("La cantidad a depositar debe ser mayor que cero");
         stakingapp.depositToken(amount);
-
+        vm.stopPrank();
     } 
 
 
@@ -95,6 +95,120 @@ contract StakingAppTest is Test {
 
         vm.stopPrank();
     }
+
+    function testWithDrawWithNoTime () external {
+
+
+        vm.startPrank(owner_);
+
+
+        uint256 _amountDeposited = 5;
+        deal(address(stakingtoken), owner_ , 200  );
+
+
+        stakingtoken.approve(address(stakingapp), _amountDeposited);
+        stakingapp.depositToken(_amountDeposited);
+
+        uint256 timeStampJustDeposited = block.timestamp;
+
+
+        vm.warp(timeStampJustDeposited + 0.5 days);
+
+        vm.expectRevert("Aun no ha pasado el periodo de staking");
+        stakingapp.withdrawToken(_amountDeposited);
+
+        vm.stopPrank();
+    }
+
+
+        function testWithDrawWithNoBalance () external {
+
+
+        vm.startPrank(owner_);
+
+        uint256 _amountDeposited = 5;
+        deal(address(stakingtoken), owner_ , 200 , true );
+
+
+        stakingtoken.approve(address(stakingapp), _amountDeposited);
+        stakingapp.depositToken(_amountDeposited);
+
+        uint256 timeStampJustDeposited = block.timestamp;
+
+
+        vm.warp(timeStampJustDeposited + 2 days);
+
+
+        uint256 amountToWithdraw = 10;
+
+        vm.expectRevert("No tienes suficientes tokens depositados");
+        stakingapp.withdrawToken(amountToWithdraw);
+
+
+        vm.stopPrank();
+    }
+
+
+    function testWithDrawWithBalanceZero () external {
+
+
+        vm.startPrank(owner_);
+
+        uint256 _amountDeposited = 5;
+        deal(address(stakingtoken), owner_ , 200 , true );
+
+
+        stakingtoken.approve(address(stakingapp), _amountDeposited);
+        stakingapp.depositToken(_amountDeposited);
+
+        uint256 timeStampJustDeposited = block.timestamp;
+
+
+        vm.warp(timeStampJustDeposited + 2 days);
+
+
+        uint256 amountToWithdraw = 0;
+
+        vm.expectRevert("No puedes retirar cantidades nulas");
+        stakingapp.withdrawToken(amountToWithdraw);
+
+
+        vm.stopPrank();
+    }
+
+    function testWithdrawCorrectly () external {
+
+
+        vm.startPrank(owner_);
+
+        uint256 _amountDeposited = 5 ether;
+        deal(address(stakingtoken), owner_ , 200 ether , true );
+
+
+        stakingtoken.approve(address(stakingapp), _amountDeposited);
+        stakingapp.depositToken(_amountDeposited);
+
+        (uint256 balanceBeforeWithdraw , ,) = stakingapp.stakers(owner_);
+
+
+        uint256 timeStampJustDeposited = block.timestamp;
+
+
+        vm.warp(timeStampJustDeposited + 2 days);
+
+
+        uint256 amountToWithdraw = 3 ether;
+
+
+        stakingapp.withdrawToken(amountToWithdraw);
+
+        (uint256 balanceAfterWithdraw , ,) = stakingapp.stakers(owner_);
+
+        assert(balanceAfterWithdraw + amountToWithdraw == balanceBeforeWithdraw);
+
+        vm.stopPrank();
+    }
+
 }
 
 
