@@ -6,136 +6,143 @@ import "../lib/openzeppelin-contracts/contracts/access/Ownable.sol";
 import "../lib/openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
 import "../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 
-//Custom Errors
-
+/// @title StakingApp
+/// @notice Users stake an ERC20 token and earn ETH rewards proportional to their balance and the time staked.
 contract StakingApp is Ownable {
-    //Variables
-    uint256 public constant REWARD_PER_TOKEN = 0.00001 ether; // Valor que se gana por cada token que el usuario tiene en staking
+    // ---------------------------------------------------------------
+    // State variables
+    // ---------------------------------------------------------------
 
-    IERC20 public addressToken; // Direccion del token que vamos a usar para el staking
-    uint256 public stakingPeriod; //Periodo de tiempo que el usuario debe mantener sus tokens en staking para poder retirarlos
+    uint256 public constant REWARD_PER_TOKEN = 0.00001 ether; // Reward earned per staked token per day
 
-    mapping(address => Staker) public stakers; // Mapeo de los usuarios que hacen staking y sus datos
+    IERC20 public addressToken; // ERC20 token accepted for staking
+    uint256 public stakingPeriod; // Minimum time tokens must stay staked before they can be withdrawn
 
-    //Structs
+    mapping(address => Staker) public stakers; // Staking data of each user
+
+    // ---------------------------------------------------------------
+    // Structs
+    // ---------------------------------------------------------------
+
     struct Staker {
-
-
-        uint256 balance; // Cantidad de tokens que el usuario tiene en staking
-        uint256 lastDepositTime; // Ultima vez que el usuario deposito tokens en staking
-        uint256 rewards; // Cantidad de rewards que el usuario tiene acumulados
+        uint256 balance; // Amount of tokens the user has staked
+        uint256 lastDepositTime; // Last time the user's rewards were updated (deposit, withdraw or claim)
+        uint256 rewards; // Rewards accumulated and not yet claimed
     }
 
-    //Eventos
+    // ---------------------------------------------------------------
+    // Events
+    // ---------------------------------------------------------------
+
     event ChangeStakingPeriod(uint256 NewStakingPeriodAfter);
     event DepositTokens(address from, uint256 amount);
     event WithdrawTokens(address from, uint256 amount);
     event ClaimReward(address from, uint256 amount);
 
-    //Constructor
+    // ---------------------------------------------------------------
+    // Constructor
+    // ---------------------------------------------------------------
+
     constructor(address _addressToken, address _owner, uint256 _stakingPeriod) Ownable(_owner) {
-        addressToken = IERC20(_addressToken);
-        stakingPeriod = _stakingPeriod;
+        addressToken = IERC20(_addressToken); // Set the token users will stake
+        stakingPeriod = _stakingPeriod; // Set the initial lock period
     }
 
-    //External Functions
+    // ---------------------------------------------------------------
+    // External functions
+    // ---------------------------------------------------------------
 
-    //1. Deposit
-
+    /// @notice Stakes `_amount` tokens. The caller must approve this contract first.
     function depositToken(uint256 _amount) external {
-        Staker storage s = stakers[msg.sender]; // Lo primero que hacemos es obtener la informacion del usuario que esta haciendo staking
+        Staker storage s = stakers[msg.sender]; // Load the caller's staking data
 
-        require(_amount > 0, "La cantidad a depositar debe ser mayor que cero"); // Comprobamos que la cantidad a depositar sea mayor que cero
+        require(_amount > 0, "La cantidad a depositar debe ser mayor que cero"); // Zero deposits are not allowed
 
-        _updateReward(); // Actualizamos los rewards del usuario antes de hacer el deposito, esto explicado facil ,
-        //si el usuario tiene 100 tokens en staking y hace un deposito de 50 tokens, los rewards que
-        // se le van a dar por esos 100 tokens se calculan antes de hacer el deposito, ya que si no lo hacemos asi,
-        // el usuario estaria ganando rewards por los 150 tokens que tiene en staking, cuando en realidad
-        // solo deberia estar ganando rewards por los 100 tokens que tenia antes del deposito.
+        // Settle the rewards earned with the current balance BEFORE adding the new deposit.
+        // Example: with 100 tokens staked and a new deposit of 50, the rewards up to now must be
+        // calculated on 100 tokens, not on 150. Otherwise the user would earn rewards for time
+        // the new tokens were not staked.
+        _updateReward();
 
-        s.balance += _amount; // Actualizamos el balance del usuario sumando la cantidad que ha depositado
-        s.lastDepositTime = block.timestamp; // Actualizamos la ultima vez que el usuario ha depositado tokens en staking con el timestamp actual,
-        //esto es importante para calcular los rewards
+        s.balance += _amount; // Add the deposit to the user's staked balance
+        s.lastDepositTime = block.timestamp; // Restart the timer used for the lock period and rewards
 
-        addressToken.transferFrom(msg.sender, address(this), _amount); // Transferimos los tokens del usuario al contrato, para que el contrato tenga los tokens en staking
+        addressToken.transferFrom(msg.sender, address(this), _amount); // Move the tokens from the user to the contract
 
         emit DepositTokens(msg.sender, _amount);
     }
 
-    //2. Withdraw
-
+    /// @notice Withdraws `_amount` staked tokens once the staking period has passed.
     function withdrawToken(uint256 _amount) external {
-        Staker storage s = stakers[msg.sender]; // Lo primero que hacemos es obtener la informacion del usuario que esta haciendo staking
+        Staker storage s = stakers[msg.sender]; // Load the caller's staking data
 
-        require(block.timestamp - s.lastDepositTime >= stakingPeriod, "Aun no ha pasado el periodo de staking"); // Comprobamos que el usuario haya pasado el periodo de staking, si no lo ha pasado, no puede retirar sus tokens
+        require(block.timestamp - s.lastDepositTime >= stakingPeriod, "Aun no ha pasado el periodo de staking"); // Tokens are locked until the staking period ends
+        require(s.balance >= _amount, "No tienes suficientes tokens depositados"); // Cannot withdraw more than what is staked
+        require(_amount > 0, "No puedes retirar cantidades nulas"); // Zero withdrawals are not allowed
 
-        require(s.balance >= _amount, "No tienes suficientes tokens depositados"); // Comprobamos que el usuario tenga suficientes tokens en staking, si no tiene tokens, no puede retirar nada
-        require(_amount > 0, "No puedes retirar cantidades nulas"); // Comprobamos que la cantidad a retirar sea mayor que cero, si no es mayor que cero, no puede retirar nada
+        // Settle the rewards earned with the current balance BEFORE reducing it.
+        // Example: with 100 tokens staked and a withdrawal of 50, the rewards up to now must be
+        // calculated on 100 tokens, so the user does not lose what was already earned.
+        _updateReward();
 
-        _updateReward(); // Actualizamos los rewards del usuario antes de hacer el retiro, esto explicado facil ,
-        //si el usuario tiene 100 tokens en staking y hace un retiro de 50 tokens, los rewards que
-        // se le van a dar por esos 100 tokens se calculan antes de hacer el retiro, ya que si no lo hacemos asi,
-        // el usuario estaria ganando rewards por los 150 tokens que tiene en staking, cuando en realidad
-        // solo deberia estar ganando rewards por los 100 tokens que tenia antes del retiro.
+        s.balance -= _amount; // Subtract the withdrawn amount from the staked balance
 
-        s.balance -= _amount; // Actualizamos el balance del usuario, ya que ha retirado una parte de sus tokens
-
-        addressToken.transfer(msg.sender, _amount); // Transferimos los tokens del contrato al usuario, para que el usuario reciba sus tokens retirados
+        addressToken.transfer(msg.sender, _amount); // Send the tokens back to the user
 
         emit WithdrawTokens(msg.sender, _amount);
     }
 
+    /// @notice Pays the caller all accumulated rewards in ETH. Staked tokens stay in the contract.
     function claimReward() external {
-        Staker storage s = stakers[msg.sender]; // Lo primero que hacemos es obtener la informacion del usuario que esta haciendo staking
+        Staker storage s = stakers[msg.sender]; // Load the caller's staking data
 
-        _updateReward(); // Actualizamos los rewards del usuario antes de hacer el claim, esto explicado facil ,
-        //si el usuario tiene 100 tokens en staking y hace un claim de sus rewards, los rewards que
-        // se le van a dar por esos 100 tokens se calculan antes de hacer el claim, ya que si no lo hacemos asi,
-        // el usuario estaria ganando rewards por los 100 tokens que tiene en staking, cuando en realidad
-        // solo deberia estar ganando rewards por los 100 tokens que tenia antes del claim.
+        _updateReward(); // Add the rewards earned since the last update before paying out
 
-        require(s.rewards > 0, "No tienes rewards disponibles "); // Comprobamos que el usuario tenga rewards disponibles, si no tiene rewards, no puede hacer el claim
+        require(s.rewards > 0, "No tienes rewards disponibles "); // Nothing to claim
 
-        uint256 rewardAmount = s.rewards; // Guardamos la cantidad de rewards que el usuario tiene acumulados en una variable temporal
+        uint256 rewardAmount = s.rewards; // Cache the amount to pay
 
-        s.rewards = 0; // Actualizamos los rewards del usuario a cero, ya que el usuario va a reclamar sus rewards
+        s.rewards = 0; // Reset rewards BEFORE the external call (checks-effects-interactions, prevents reentrancy)
 
-        (bool success,) = msg.sender.call{value: rewardAmount}(""); // Transferimos los rewards del contrato al usuario, para que el usuario reciba sus rewards reclamados
-        require(success, "Transfer failed."); // Comprobamos que la transferencia de rewards al usuario haya sido exitosa, si no lo ha sido, revertimos la transaccion
+        (bool success,) = msg.sender.call{value: rewardAmount}(""); // Send the rewards in ETH
+        require(success, "Transfer failed."); // Revert if the receiver rejects the ETH
 
         emit ClaimReward(msg.sender, rewardAmount);
     }
 
+    /// @notice Lets the owner change the minimum staking period.
     function changeStakingPeriod(uint256 _newStakingPeriod) external onlyOwner {
-        // Funcion que permite al owner del contrato cambiar el periodo de staking, esto es importante para poder ajustar el periodo de staking segun las necesidades del proyecto
-
-        stakingPeriod = _newStakingPeriod;
+        stakingPeriod = _newStakingPeriod; // Update the lock period for future withdrawals
 
         emit ChangeStakingPeriod(_newStakingPeriod);
     }
 
-    receive() external payable onlyOwner {} // Funcion que permite al owner del contrato recibir ETH, esto es importante para poder pagar los rewards a los usuarios que hacen staking
+    /// @notice Lets only the owner fund the contract with ETH to pay rewards.
+    receive() external payable onlyOwner {}
 
+    /// @notice Lets the owner withdraw ETH from the contract.
     function withdrawBalance(uint256 _amount) external onlyOwner {
-        // Funcion que permite al owner del contrato retirar el balance del contrato, esto es importante para poder retirar el ETH que se ha enviado al contrato para pagar los rewards a los usuarios que hacen staking
-        require(_amount > 0, "No puedes retirar cantidades nulas");
-        require(_amount <= address(this).balance, "No hay tanto ETH en el contrato");
+        require(_amount > 0, "No puedes retirar cantidades nulas"); // Zero withdrawals are not allowed
+        require(_amount <= address(this).balance, "No hay tanto ETH en el contrato"); // Cannot withdraw more ETH than the contract holds
 
-        (bool success,) = msg.sender.call{value: _amount}("");
-        require(success, "Transfer failed.");
+        (bool success,) = msg.sender.call{value: _amount}(""); // Send the ETH to the owner
+        require(success, "Transfer failed."); // Revert if the receiver rejects the ETH
     }
 
-    //Internal Functions
+    // ---------------------------------------------------------------
+    // Internal functions
+    // ---------------------------------------------------------------
 
+    /// @dev Adds the rewards earned since the last update to the caller's balance of rewards.
     function _updateReward() internal {
-        // Funcion interna que actualiza los rewards del usuario, esto es importante para poder calcular los rewards que el usuario tiene acumulados
+        Staker storage s = stakers[msg.sender]; // Load the caller's staking data
 
-        Staker storage s = stakers[msg.sender];
+        uint256 elapsedTime = block.timestamp - s.lastDepositTime; // Seconds since the last update
 
-        uint256 tiempoTranscurrido = block.timestamp - s.lastDepositTime;
+        // rewards = balance * reward per token * elapsed days
+        // Divided by 1e18 because the balance has 18 decimals, and by 1 days to turn seconds into days.
+        s.rewards += s.balance * REWARD_PER_TOKEN * elapsedTime / (1e18 * 1 days);
 
-        s.rewards += s.balance * REWARD_PER_TOKEN * tiempoTranscurrido / (1e18 * 1 days);
-
-        s.lastDepositTime = block.timestamp;
+        s.lastDepositTime = block.timestamp; // Mark rewards as updated up to now
     }
 }

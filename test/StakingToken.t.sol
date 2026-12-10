@@ -9,26 +9,45 @@ import "../lib/forge-std/src/Test.sol";
 import "../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 
 contract StakingTokenTest is Test {
-    StakingToken stakingtoken;
+    StakingToken stakingToken;
     address randomAddress = makeAddr("Lucia");
 
     function setUp() public {
-        vm.prank(randomAddress);
-        stakingtoken = new StakingToken("AldiaToken", "ATK");
+        vm.prank(randomAddress); // randomAddress deploys the token, so it becomes the owner
+        stakingToken = new StakingToken("AldiaToken", "ATK");
     }
 
-    function testStakingTokenMinstsCorrectly() public {
+    function testMintsCorrectly() external {
         vm.startPrank(randomAddress);
 
-        uint256 balanceBefore = IERC20(address(stakingtoken)).balanceOf(randomAddress); // Vemos el balance de token que tenemos al principio
+        uint256 balanceBefore = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance before minting
 
-        uint256 amount = 1 ether; // Variable de la cantidad que vamos a mintear
+        uint256 amount = 1 ether; // Amount to mint
 
-        stakingtoken.mint(amount); // Minteamos esa cantidad
+        stakingToken.mint(amount); // Mint the tokens to the owner
 
-        uint256 balanceAfter = IERC20(address(stakingtoken)).balanceOf(randomAddress); // Vemos el balance de token que tenemos al
+        uint256 balanceAfter = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance after minting
 
-        assert(balanceAfter - balanceBefore == amount); // Comprobamos que balance final - balance inicial es igual a la diferencia
+        assert(balanceAfter - balanceBefore == amount); // The balance must have grown exactly by the minted amount
+
+        vm.stopPrank();
+    }
+
+    function testBurnsCorrectly() external {
+        vm.startPrank(randomAddress);
+
+        uint256 amountMinted = 1 ether; // Amount to mint first, so there is something to burn
+
+        stakingToken.mint(amountMinted); // Mint the tokens to the owner
+
+        uint256 balanceBefore = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance before burning
+
+        uint256 amountBurned = 0.5 ether; // Amount to burn
+        stakingToken.burn(amountBurned); // Burn the tokens from the owner
+
+        uint256 balanceAfter = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance after burning
+
+        assert(balanceBefore - amountBurned == balanceAfter); // The balance must have dropped exactly by the burned amount
 
         vm.stopPrank();
     }
