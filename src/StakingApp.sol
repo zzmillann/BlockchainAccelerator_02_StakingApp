@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 pragma solidity ^0.8.20;
-
+import "../lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import "../lib/openzeppelin-contracts/contracts/access/Ownable.sol";
 import "../lib/openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
 import "../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
@@ -9,13 +9,16 @@ import "../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 /// @title StakingApp
 /// @notice Users stake an ERC20 token and earn ETH rewards proportional to their balance and the time staked.
 contract StakingApp is Ownable {
+
+    using SafeERC20 for IERC20;
+
     // ---------------------------------------------------------------
     // State variables
     // ---------------------------------------------------------------
 
     uint256 public constant REWARD_PER_TOKEN = 0.00001 ether; // Reward earned per staked token per day
 
-    IERC20 public addressToken; // ERC20 token accepted for staking
+    IERC20 public  immutable addressToken; // ERC20 token accepted for staking
     uint256 public stakingPeriod; // Minimum time tokens must stay staked before they can be withdrawn
 
     mapping(address => Staker) public stakers; // Staking data of each user
@@ -35,9 +38,9 @@ contract StakingApp is Ownable {
     // ---------------------------------------------------------------
 
     event ChangeStakingPeriod(uint256 NewStakingPeriodAfter);
-    event DepositTokens(address from, uint256 amount);
-    event WithdrawTokens(address from, uint256 amount);
-    event ClaimReward(address from, uint256 amount);
+    event DepositTokens(address indexed from, uint256 amount);
+    event WithdrawTokens(address indexed from, uint256 amount);
+    event ClaimReward(address indexed from, uint256 amount);
 
     // ---------------------------------------------------------------
     // Constructor
@@ -67,7 +70,7 @@ contract StakingApp is Ownable {
         s.balance += _amount; // Add the deposit to the user's staked balance
         s.lastDepositTime = block.timestamp; // Restart the timer used for the lock period and rewards
 
-        addressToken.transferFrom(msg.sender, address(this), _amount); // Move the tokens from the user to the contract
+        addressToken.safeTransferFrom(msg.sender, address(this), _amount); // Move the tokens from the user to the contract
 
         emit DepositTokens(msg.sender, _amount);
     }
@@ -87,7 +90,7 @@ contract StakingApp is Ownable {
 
         s.balance -= _amount; // Subtract the withdrawn amount from the staked balance
 
-        addressToken.transfer(msg.sender, _amount); // Send the tokens back to the user
+        addressToken.safeTransfer(msg.sender, _amount); // Send the tokens back to the user
 
         emit WithdrawTokens(msg.sender, _amount);
     }
