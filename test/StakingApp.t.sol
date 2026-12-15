@@ -92,15 +92,12 @@ contract StakingAppTest is Test {
         vm.stopPrank();
     }
 
-
-
     function testFuzzDepositToken(uint256 _amount) external {
-        vm.assume( _amount > 0 && _amount < 200); // Limit the fuzzing range to avoid extreme values
+        vm.assume(_amount > 0 && _amount < 200); // Limit the fuzzing range to avoid extreme values
 
         vm.startPrank(owner_);
 
         deal(address(stakingToken), owner_, 200); // Give the user tokens to stake
-
 
         (uint256 balanceBefore,,) = stakingApp.stakers(owner_); // Staked balance before the deposit
 
@@ -110,7 +107,6 @@ contract StakingAppTest is Test {
         (uint256 balanceAfter,,) = stakingApp.stakers(owner_); // Staked balance after the deposit
 
         assert(balanceAfter - balanceBefore == _amount); // The staked balance grew by the deposit
-
 
         vm.stopPrank();
     }
@@ -206,8 +202,7 @@ contract StakingAppTest is Test {
         vm.stopPrank();
     }
 
-
-      function testFuzzWithdrawCorrectly( uint256 _amount) external {
+    function testFuzzWithdrawCorrectly(uint256 _amount) external {
         vm.startPrank(owner_);
 
         uint256 amountDeposited = 5 ether;
@@ -286,11 +281,9 @@ contract StakingAppTest is Test {
         vm.stopPrank();
     }
 
-
-     function testFuzzClaimRewards(uint256 _amount, uint256 _daysStaked) external {
-
-       _amount = bound(_amount, 1 ether, 200 ether);
-    _daysStaked = bound(_daysStaked, 1, 29);
+    function testFuzzClaimRewards(uint256 _amount, uint256 _daysStaked) external {
+        _amount = bound(_amount, 1 ether, 200 ether);
+        _daysStaked = bound(_daysStaked, 1, 29);
 
         vm.startPrank(owner_);
 

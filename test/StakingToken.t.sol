@@ -49,8 +49,6 @@ contract StakingTokenTest is Test {
         vm.stopPrank();
     }
 
-    
-
     function testBurnsCorrectly() external {
         vm.startPrank(randomAddress);
 
@@ -69,7 +67,6 @@ contract StakingTokenTest is Test {
 
         vm.stopPrank();
     }
-
 
     function testFuzzBurnsCorrectly(uint256 _amountMinted, uint256 _amountBurned) external {
         vm.assume(_amountMinted > 0 && _amountMinted < 1000 ether); // Limit the fuzzing range for minting

@@ -9,7 +9,6 @@ import "../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 /// @title StakingApp
 /// @notice Users stake an ERC20 token and earn ETH rewards proportional to their balance and the time staked.
 contract StakingApp is Ownable {
-
     using SafeERC20 for IERC20;
 
     // ---------------------------------------------------------------
@@ -18,7 +17,7 @@ contract StakingApp is Ownable {
 
     uint256 public constant REWARD_PER_TOKEN = 0.00001 ether; // Reward earned per staked token per day
 
-    IERC20 public  immutable addressToken; // ERC20 token accepted for staking
+    IERC20 public immutable addressToken; // ERC20 token accepted for staking
     uint256 public stakingPeriod; // Minimum time tokens must stay staked before they can be withdrawn
 
     mapping(address => Staker) public stakers; // Staking data of each user
