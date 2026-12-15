@@ -1,42 +1,62 @@
+<div align="center">
+
 # Staking App
 
+**Stake ERC-20 tokens. Earn ETH every second.**
+
+[![CI](https://github.com/zzmillann/BlockchainAccelerator_02_StakingApp/actions/workflows/test.yml/badge.svg)](https://github.com/zzmillann/BlockchainAccelerator_02_StakingApp/actions/workflows/test.yml)
+![Coverage](https://img.shields.io/badge/line%20coverage-100%25-3fb950)
 ![Solidity](https://img.shields.io/badge/Solidity-%5E0.8.20-363636?logo=solidity)
 ![Foundry](https://img.shields.io/badge/Built%20with-Foundry-FFDB1C)
 ![OpenZeppelin](https://img.shields.io/badge/OpenZeppelin-v5.7.0-4E5EE4?logo=openzeppelin&logoColor=white)
+[![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-A time-based staking protocol written in Solidity. Users lock an ERC-20 token and earn **ETH**, accrued per second in proportion to their stake.
+[How it works](#how-it-works) · [Design decisions](#design-decisions) · [Reward model](#reward-model) · [Getting started](#getting-started) · [Security](#security-notes)
 
-- **Time-weighted rewards.** Every interval is paid on the balance that was actually staked during it.
-- **Lock-up period.** Withdrawals open once a configurable staking period has passed.
-- **Principal kept separate from rewards.** Stakes are held in tokens and rewards are paid in ETH, so an empty reward pool never blocks a withdrawal.
-- **Tested.** 17 unit tests, covering 100% of lines and functions and 89% of branches.
+</div>
 
-> This is a learning project. It has not been audited and should not hold real funds.
+A staking protocol with time-weighted rewards, a configurable lock-up and an ETH reward pool. It is written in Solidity and tested with Foundry.
+
+| 17 / 17 | 100% | 89% | 0 |
+|:---:|:---:|:---:|:---:|
+| tests passing | line and function coverage | branch coverage | loops over users |
+
+> Built as a learning project. It has not been audited and should not hold real funds.
 
 ## How it works
 
-```mermaid
-sequenceDiagram
-    actor Owner
-    actor User
-    participant App as StakingApp
-    participant Token as StakingToken (ERC-20)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.svg">
+  <img alt="Users deposit tokens into StakingApp, accrue ETH every second, withdraw after the lock-up and claim ETH from a reward pool funded by the owner" src="assets/how-it-works-light.svg">
+</picture>
 
-    Owner->>App: Send ETH (fund the reward pool)
-    User->>Token: approve(StakingApp, amount)
-    User->>App: depositToken(amount)
-    App->>Token: transferFrom(user, StakingApp, amount)
-    Note over User,App: Rewards accrue every second
-    User->>App: withdrawToken(amount), after the lock-up
-    App->>Token: transfer(user, amount)
-    User->>App: claimReward()
-    App-->>User: ETH rewards
-```
+1. **Deposit.** The user approves the contract and stakes their tokens.
+2. **Accrue.** Rewards grow every second, in proportion to the stake.
+3. **Withdraw.** All or part of the stake can leave once the lock-up has passed.
+4. **Claim.** Accrued rewards are paid in ETH from the pool funded by the owner.
 
 | Contract | Responsibility |
 |---|---|
 | [`StakingApp.sol`](src/StakingApp.sol) | Deposits, withdrawals, reward accounting and the ETH reward pool |
 | [`StakingToken.sol`](src/StakingToken.sol) | ERC-20 token whose supply is minted and burned by its owner |
+
+## Design decisions
+
+| Decision | Why it matters |
+|---|---|
+| **Lazy reward accounting** | Rewards are calculated only when a user interacts. There are no loops or scheduled jobs, so the cost of a call does not grow with the number of stakers. |
+| **Settle, then change the balance** | Each interval is paid on the balance that was staked during it. Depositing late cannot earn rewards for the past. |
+| **Stakes and rewards in different assets** | Stakes are tokens and rewards are ETH. An empty reward pool never blocks a withdrawal. |
+| **Effects before interactions** | Stored rewards are zeroed before ETH is sent, so a reentrant claim finds nothing left to take. |
+| **Multiply before dividing** | Integer division truncates, so it is done once, at the end. |
+
+### Gas
+
+Highest cost seen in the test suite, from `forge test --gas-report` with the default compiler settings:
+
+| `depositToken` | `withdrawToken` | `claimReward` |
+|:---:|:---:|:---:|
+| 108,673 | 78,483 | 36,151 |
 
 ## Reward model
 
