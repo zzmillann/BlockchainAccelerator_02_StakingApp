@@ -69,7 +69,7 @@ contract StakingAppTest is Test {
         vm.startPrank(owner_);
         uint256 amount = 0;
 
-        vm.expectRevert("La cantidad a depositar debe ser mayor que cero"); // Zero deposits must revert
+        vm.expectRevert("Deposit amount must be greater than zero"); // Zero deposits must revert
         stakingApp.depositToken(amount);
         vm.stopPrank();
     }
@@ -109,7 +109,7 @@ contract StakingAppTest is Test {
 
         vm.warp(depositTimestamp + 0.5 days); // Only half of the 1 day period has passed
 
-        vm.expectRevert("Aun no ha pasado el periodo de staking"); // Tokens are still locked
+        vm.expectRevert("Staking period has not ended"); // Tokens are still locked
         stakingApp.withdrawToken(amountDeposited);
 
         vm.stopPrank();
@@ -130,7 +130,7 @@ contract StakingAppTest is Test {
 
         uint256 amountToWithdraw = 10; // More than the 5 staked
 
-        vm.expectRevert("No tienes suficientes tokens depositados");
+        vm.expectRevert("Insufficient staked balance");
         stakingApp.withdrawToken(amountToWithdraw);
 
         vm.stopPrank();
@@ -151,7 +151,7 @@ contract StakingAppTest is Test {
 
         uint256 amountToWithdraw = 0;
 
-        vm.expectRevert("No puedes retirar cantidades nulas"); // Zero withdrawals must revert
+        vm.expectRevert("Withdrawal amount must be greater than zero"); // Zero withdrawals must revert
         stakingApp.withdrawToken(amountToWithdraw);
 
         vm.stopPrank();
@@ -186,12 +186,6 @@ contract StakingAppTest is Test {
     // ---------------------------------------------------------------
     // claimReward
     // ---------------------------------------------------------------
-
-
-
-
-
-
 
     function testClaimRewards() external {
         vm.startPrank(owner_);
@@ -255,7 +249,7 @@ contract StakingAppTest is Test {
         stakingApp.depositToken(amountDeposited);
 
         // No time has passed since the deposit, so there are no rewards yet
-        vm.expectRevert("No tienes rewards disponibles ");
+        vm.expectRevert("No rewards available");
         stakingApp.claimReward();
 
         vm.stopPrank();
@@ -273,7 +267,7 @@ contract StakingAppTest is Test {
         (bool success,) = address(stakingApp).call{value: 5 ether}("");
         require(success);
 
-        vm.expectRevert("No puedes retirar cantidades nulas"); // Zero withdrawals must revert
+        vm.expectRevert("Withdrawal amount must be greater than zero"); // Zero withdrawals must revert
         stakingApp.withdrawBalance(0);
 
         vm.stopPrank();
@@ -287,7 +281,7 @@ contract StakingAppTest is Test {
         (bool success,) = address(stakingApp).call{value: 5 ether}(""); // The contract only holds 5 ETH
         require(success);
 
-        vm.expectRevert("No hay tanto ETH en el contrato");
+        vm.expectRevert("Insufficient contract balance");
         stakingApp.withdrawBalance(340 ether);
 
         vm.stopPrank();

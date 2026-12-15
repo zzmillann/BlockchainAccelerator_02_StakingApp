@@ -56,7 +56,7 @@ contract StakingApp is Ownable {
     function depositToken(uint256 _amount) external {
         Staker storage s = stakers[msg.sender]; // Load the caller's staking data
 
-        require(_amount > 0, "La cantidad a depositar debe ser mayor que cero"); // Zero deposits are not allowed
+        require(_amount > 0, "Deposit amount must be greater than zero"); // Zero deposits are not allowed
 
         // Settle the rewards earned with the current balance BEFORE adding the new deposit.
         // Example: with 100 tokens staked and a new deposit of 50, the rewards up to now must be
@@ -76,9 +76,9 @@ contract StakingApp is Ownable {
     function withdrawToken(uint256 _amount) external {
         Staker storage s = stakers[msg.sender]; // Load the caller's staking data
 
-        require(block.timestamp - s.lastDepositTime >= stakingPeriod, "Aun no ha pasado el periodo de staking"); // Tokens are locked until the staking period ends
-        require(s.balance >= _amount, "No tienes suficientes tokens depositados"); // Cannot withdraw more than what is staked
-        require(_amount > 0, "No puedes retirar cantidades nulas"); // Zero withdrawals are not allowed
+        require(block.timestamp - s.lastDepositTime >= stakingPeriod, "Staking period has not ended"); // Tokens are locked until the staking period ends
+        require(s.balance >= _amount, "Insufficient staked balance"); // Cannot withdraw more than what is staked
+        require(_amount > 0, "Withdrawal amount must be greater than zero"); // Zero withdrawals are not allowed
 
         // Settle the rewards earned with the current balance BEFORE reducing it.
         // Example: with 100 tokens staked and a withdrawal of 50, the rewards up to now must be
@@ -98,14 +98,14 @@ contract StakingApp is Ownable {
 
         _updateReward(); // Add the rewards earned since the last update before paying out
 
-        require(s.rewards > 0, "No tienes rewards disponibles "); // Nothing to claim
+        require(s.rewards > 0, "No rewards available"); // Nothing to claim
 
         uint256 rewardAmount = s.rewards; // Cache the amount to pay
 
         s.rewards = 0; // Reset rewards BEFORE the external call (checks-effects-interactions, prevents reentrancy)
 
         (bool success,) = msg.sender.call{value: rewardAmount}(""); // Send the rewards in ETH
-        require(success, "Transfer failed."); // Revert if the receiver rejects the ETH
+        require(success, "ETH transfer failed"); // Revert if the receiver rejects the ETH
 
         emit ClaimReward(msg.sender, rewardAmount);
     }
@@ -122,11 +122,11 @@ contract StakingApp is Ownable {
 
     /// @notice Lets the owner withdraw ETH from the contract.
     function withdrawBalance(uint256 _amount) external onlyOwner {
-        require(_amount > 0, "No puedes retirar cantidades nulas"); // Zero withdrawals are not allowed
-        require(_amount <= address(this).balance, "No hay tanto ETH en el contrato"); // Cannot withdraw more ETH than the contract holds
+        require(_amount > 0, "Withdrawal amount must be greater than zero"); // Zero withdrawals are not allowed
+        require(_amount <= address(this).balance, "Insufficient contract balance"); // Cannot withdraw more ETH than the contract holds
 
         (bool success,) = msg.sender.call{value: _amount}(""); // Send the ETH to the owner
-        require(success, "Transfer failed."); // Revert if the receiver rejects the ETH
+        require(success, "ETH transfer failed"); // Revert if the receiver rejects the ETH
     }
 
     // ---------------------------------------------------------------
