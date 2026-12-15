@@ -33,6 +33,24 @@ contract StakingTokenTest is Test {
         vm.stopPrank();
     }
 
+    function testFuzzMintsCorrectly(uint256 _amount) external {
+        vm.assume(_amount > 0 && _amount < 1000 ether); // Limit the fuzzing range to avoid extreme values
+
+        vm.startPrank(randomAddress);
+
+        uint256 balanceBefore = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance before minting
+
+        stakingToken.mint(_amount); // Mint the tokens to the owner
+
+        uint256 balanceAfter = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance after minting
+
+        assert(balanceAfter - balanceBefore == _amount); // The balance must have grown exactly by the minted amount
+
+        vm.stopPrank();
+    }
+
+    
+
     function testBurnsCorrectly() external {
         vm.startPrank(randomAddress);
 
@@ -48,6 +66,26 @@ contract StakingTokenTest is Test {
         uint256 balanceAfter = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance after burning
 
         assert(balanceBefore - amountBurned == balanceAfter); // The balance must have dropped exactly by the burned amount
+
+        vm.stopPrank();
+    }
+
+
+    function testFuzzBurnsCorrectly(uint256 _amountMinted, uint256 _amountBurned) external {
+        vm.assume(_amountMinted > 0 && _amountMinted < 1000 ether); // Limit the fuzzing range for minting
+        vm.assume(_amountBurned > 0 && _amountBurned <= _amountMinted); // Limit the fuzzing range for burning
+
+        vm.startPrank(randomAddress);
+
+        stakingToken.mint(_amountMinted); // Mint the tokens to the owner
+
+        uint256 balanceBefore = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance before burning
+
+        stakingToken.burn(_amountBurned); // Burn the tokens from the owner
+
+        uint256 balanceAfter = IERC20(address(stakingToken)).balanceOf(randomAddress); // Token balance after burning
+
+        assert(balanceBefore - _amountBurned == balanceAfter); // The balance must have dropped exactly by the burned amount
 
         vm.stopPrank();
     }

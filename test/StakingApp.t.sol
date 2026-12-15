@@ -92,6 +92,29 @@ contract StakingAppTest is Test {
         vm.stopPrank();
     }
 
+
+
+    function testFuzzDepositToken(uint256 _amount) external {
+        vm.assume( _amount > 0 && _amount < 200); // Limit the fuzzing range to avoid extreme values
+
+        vm.startPrank(owner_);
+
+        deal(address(stakingToken), owner_, 200); // Give the user tokens to stake
+
+
+        (uint256 balanceBefore,,) = stakingApp.stakers(owner_); // Staked balance before the deposit
+
+        stakingToken.approve(address(stakingApp), _amount); // Allow the contract to take the tokens
+        stakingApp.depositToken(_amount);
+
+        (uint256 balanceAfter,,) = stakingApp.stakers(owner_); // Staked balance after the deposit
+
+        assert(balanceAfter - balanceBefore == _amount); // The staked balance grew by the deposit
+
+
+        vm.stopPrank();
+    }
+
     // ---------------------------------------------------------------
     // withdrawToken
     // ---------------------------------------------------------------
@@ -183,6 +206,35 @@ contract StakingAppTest is Test {
         vm.stopPrank();
     }
 
+
+      function testFuzzWithdrawCorrectly( uint256 _amount) external {
+        vm.startPrank(owner_);
+
+        uint256 amountDeposited = 5 ether;
+        deal(address(stakingToken), owner_, 200 ether, true);
+
+        stakingToken.approve(address(stakingApp), amountDeposited);
+        stakingApp.depositToken(amountDeposited);
+
+        (uint256 balanceBeforeWithdraw,,) = stakingApp.stakers(owner_); // Staked balance before withdrawing
+
+        uint256 depositTimestamp = block.timestamp;
+
+        vm.warp(depositTimestamp + 2 days); // Staking period already passed
+
+        vm.assume(_amount > 0 && _amount <= balanceBeforeWithdraw); // Limit the fuzzing range to avoid extreme values
+
+        uint256 amountToWithdraw = _amount;
+
+        stakingApp.withdrawToken(amountToWithdraw);
+
+        (uint256 balanceAfterWithdraw,,) = stakingApp.stakers(owner_); // Staked balance after withdrawing
+
+        assert(balanceAfterWithdraw + amountToWithdraw == balanceBeforeWithdraw); // Balance dropped by the withdrawn amount
+
+        vm.stopPrank();
+    }
+
     // ---------------------------------------------------------------
     // claimReward
     // ---------------------------------------------------------------
@@ -218,6 +270,59 @@ contract StakingAppTest is Test {
 
         // 5 tokens staked for 2 days
         assertEq(rewardsBefore, 5 ether * stakingApp.REWARD_PER_TOKEN() * 2 days / (1e18 * 1 days));
+
+        uint256 balanceContract = address(stakingApp).balance; // Contract ETH before claiming
+        uint256 balanceUser = address(owner_).balance; // User ETH before claiming
+        stakingApp.claimReward();
+
+        (,, uint256 rewardsAfter) = stakingApp.stakers(owner_); // Rewards stored after claiming
+        uint256 balanceContractAfter = address(stakingApp).balance;
+        uint256 balanceUserAfter = address(owner_).balance;
+
+        assertEq(rewardsAfter, 0); // Rewards were reset
+        assert(balanceContract - rewardsBefore == balanceContractAfter); // The contract paid the rewards
+        assert(balanceUser + rewardsBefore == balanceUserAfter); // The user received the rewards
+
+        vm.stopPrank();
+    }
+
+
+     function testFuzzClaimRewards(uint256 _amount, uint256 _daysStaked) external {
+
+       _amount = bound(_amount, 1 ether, 200 ether);
+    _daysStaked = bound(_daysStaked, 1, 29);
+
+        vm.startPrank(owner_);
+
+        uint256 amountDeposited = _amount;
+        deal(address(stakingToken), owner_, 200 ether, true);
+        vm.deal(owner_, 50 ether);
+
+        (bool success,) = address(stakingApp).call{value: 5 ether}(""); // Fund the contract to pay rewards
+        require(success);
+
+        stakingToken.approve(address(stakingApp), amountDeposited);
+        stakingApp.depositToken(amountDeposited);
+
+        (uint256 balanceBeforeWithdraw,,) = stakingApp.stakers(owner_);
+
+        uint256 depositTimestamp = block.timestamp;
+
+        uint256 daysStaked = _daysStaked;
+        vm.warp(depositTimestamp + daysStaked * 1 days); // Let rewards accumulate for the specified number of days
+
+        uint256 amountToWithdraw = _amount;
+
+        stakingApp.withdrawToken(amountToWithdraw); // Withdrawing also stores the rewards earned so far
+
+        (uint256 balanceAfterWithdraw,,) = stakingApp.stakers(owner_);
+
+        assert(balanceAfterWithdraw + amountToWithdraw == balanceBeforeWithdraw);
+
+        (,, uint256 rewardsBefore) = stakingApp.stakers(owner_); // Rewards stored before claiming
+
+        // 5 tokens staked for _daysStaked days
+        assertEq(rewardsBefore, amountDeposited * stakingApp.REWARD_PER_TOKEN() * daysStaked * 1 days / (1e18 * 1 days));
 
         uint256 balanceContract = address(stakingApp).balance; // Contract ETH before claiming
         uint256 balanceUser = address(owner_).balance; // User ETH before claiming
