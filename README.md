@@ -11,15 +11,15 @@
 ![OpenZeppelin](https://img.shields.io/badge/OpenZeppelin-v5.7.0-4E5EE4?logo=openzeppelin&logoColor=white)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-[How it works](#how-it-works) · [Design decisions](#design-decisions) · [Reward model](#reward-model) · [Getting started](#getting-started) · [Security](#security-notes)
+[How it works](#how-it-works) · [Vulnerability fixed](#vulnerability-found-and-fixed) · [Design decisions](#design-decisions) · [Reward model](#reward-model) · [Getting started](#getting-started) · [Security](#security-notes)
 
 </div>
 
-A staking protocol with time-weighted rewards, a configurable lock-up and an ETH reward pool. It is written in Solidity and tested with Foundry.
+A staking protocol with time-weighted rewards, a configurable lock-up and an ETH reward pool. It is written in Solidity, fuzz tested with Foundry and reviewed with Slither.
 
-| 17 / 17 | 100% | 89% | 0 |
+| 23 / 23 | 1,280 | 100% | 89% |
 |:---:|:---:|:---:|:---:|
-| tests passing | line and function coverage | branch coverage | loops over users |
+| tests passing | randomized fuzz runs | line and function coverage | branch coverage |
 
 > Built as a learning project. It has not been audited and should not hold real funds.
 
@@ -40,6 +40,20 @@ A staking protocol with time-weighted rewards, a configurable lock-up and an ETH
 | [`StakingApp.sol`](src/StakingApp.sol) | Deposits, withdrawals, reward accounting and the ETH reward pool |
 | [`StakingToken.sol`](src/StakingToken.sol) | ERC-20 token whose supply is minted and burned by its owner |
 
+## Vulnerability found and fixed
+
+An earlier version had 22 passing tests and 100% line coverage, and it could still be drained when used with certain ERC-20 tokens.
+
+| | |
+|---|---|
+| **Cause** | `depositToken` ignored the result of `transferFrom`. Some ERC-20 tokens return `false` on failure instead of reverting. |
+| **Impact** | With such a token, an attacker could record a deposit without paying, wait for the lock-up and withdraw tokens that belonged to other users. |
+| **Found with** | Slither (`unchecked-transfer`), then confirmed with a working exploit in Foundry. |
+| **Fix** | OpenZeppelin's `SafeERC20`, which reverts when a transfer fails. |
+| **Regression test** | [`StakingAttack.t.sol`](test/StakingAttack.t.sol) fails if the fix is removed. |
+
+The bundled `StakingToken` was never affected, because OpenZeppelin's ERC-20 reverts on failure. Coverage shows which lines were executed, not whether they are safe.
+
 ## Design decisions
 
 | Decision | Why it matters |
@@ -48,6 +62,7 @@ A staking protocol with time-weighted rewards, a configurable lock-up and an ETH
 | **Settle, then change the balance** | Each interval is paid on the balance that was staked during it. Depositing late cannot earn rewards for the past. |
 | **Stakes and rewards in different assets** | Stakes are tokens and rewards are ETH. An empty reward pool never blocks a withdrawal. |
 | **Effects before interactions** | Stored rewards are zeroed before ETH is sent, so a reentrant claim finds nothing left to take. |
+| **Checked token transfers** | `SafeERC20` supports tokens that return `false`, and tokens that return nothing. |
 | **Multiply before dividing** | Integer division truncates, so it is done once, at the end. |
 
 ### Gas
@@ -56,7 +71,7 @@ Highest cost seen in the test suite, from `forge test --gas-report` with the def
 
 | `depositToken` | `withdrawToken` | `claimReward` |
 |:---:|:---:|:---:|
-| 108,673 | 78,483 | 36,151 |
+| 106,004 | 83,396 | 36,129 |
 
 ## Reward model
 
@@ -138,12 +153,13 @@ forge test --gas-report    # gas per function
 forge coverage             # coverage report
 ```
 
-The suite uses Foundry cheatcodes to control time (`vm.warp`), callers (`vm.prank`) and balances (`deal`). It covers:
+| Type | Tests | What it checks |
+|---|:---:|---|
+| **Unit** | 17 | Deposits, withdrawals, claims, access control and reverts on invalid input |
+| **Fuzz** | 5 | Deposits, withdrawals, rewards, minting and burning, with 256 random inputs each |
+| **Regression** | 1 | A deposit that was not paid for is rejected |
 
-- deposits, and withdrawals before and after the lock-up
-- the exact reward amount, and the ETH moved by a claim
-- access control on owner functions
-- reverts on zero amounts, on amounts above the balance, and on claims with nothing to pay
+The reward fuzz test varies both the amount and the number of days staked, and compares the result with the formula.
 
 GitHub Actions checks formatting, builds the contracts and runs the tests on every push.
 
@@ -153,20 +169,32 @@ GitHub Actions checks formatting, builds the contracts and runs the tests on eve
 
 - **Reentrancy on claims:** stored rewards are set to zero before ETH is sent (checks-effects-interactions).
 - **Over- and underpaid rewards:** rewards are settled before every balance change.
+- **Unpaid deposits:** token transfers go through `SafeERC20`.
 - **Unauthorized access:** admin functions use OpenZeppelin's `Ownable`.
+
+**Static analysis**
+
+Slither went from 17 findings to 9 after the fixes. The remaining ones were reviewed and accepted:
+
+| Finding | Why it is accepted |
+|---|---|
+| `reentrancy-events` | Only the event is emitted after the external call. Rewards are already zeroed. |
+| `timestamp` | Validators can shift a timestamp by seconds, which is not significant for a lock-up measured in days. |
+| `low-level-calls` | `call` is the recommended way to send ETH, and its result is checked. |
+| `naming-convention` | Parameters use a leading underscore as a matter of style. |
 
 **Known limitations**
 
 - **The owner is trusted.** They can withdraw the reward pool, and a change to the staking period also applies to existing stakes.
 - **Rewards are not guaranteed.** Claims revert if the pool does not hold enough ETH.
 - **The lock-up timer is shared.** Deposits, partial withdrawals and claims all restart it for the whole position, because the same timestamp tracks rewards and the lock-up.
-- **Only standard ERC-20 tokens are supported.** Transfer return values are not checked, and fee-on-transfer tokens would break the accounting.
+- **Fee-on-transfer tokens are not supported.** The contract would record more tokens than it receives.
 
 ## Next steps
 
-- [ ] Use `SafeERC20` for token transfers
 - [ ] Track the lock-up and the reward checkpoint with separate timestamps
-- [ ] Add fuzz and invariant tests for the reward accounting
+- [ ] Add invariant tests for the token and reward accounting
+- [ ] Cover the two remaining branches: failed ETH transfers
 - [ ] Replace revert strings with custom errors
 - [ ] Add a deployment script and a verified testnet deployment
 
